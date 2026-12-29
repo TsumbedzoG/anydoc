@@ -35,6 +35,34 @@ npx @firecrawl/anydoc scan.pdf --ocr hosted     # scanned pages via Firecrawl Pa
 
 `npx` downloads the prebuilt binary for your platform on first run. For a permanent `anydoc` command, install globally with `npm install -g @firecrawl/anydoc`. Run `anydoc --help` for all options.
 
+### Local web page
+
+Drag and drop documents in your browser, preview the Markdown, and download it as `.md`. Files are converted on your machine and never uploaded. Needs Python and a clone of this repository.
+
+In PowerShell or the VS Code terminal (`` Ctrl+` ``), go to the repository folder and start the server:
+
+```powershell
+cd C:\Documents\anydoc  # change to where your copy of the repository is
+python webui/server.py
+```
+
+The first time only, install the converter before starting the server:
+
+```powershell
+python -m pip install firecrawl-anydoc
+```
+
+The page opens at <http://127.0.0.1:8765>, or on another free port, printed in the terminal, if that one is taken.
+
+**To stop the server**, close the page. It stops about 5 seconds after its last browser tab is closed. You can also press `Ctrl+C` in the terminal where it is running. The page does not keep converted files, so download them before closing it.
+
+| Option         | Effect                            |
+| -------------- | --------------------------------- |
+| `--port 9000`  | Use a different port              |
+| `--no-browser` | Start without opening the browser |
+
+On Windows you can also run `.\webui\start.bat`, or double-click it in File Explorer. Scanned PDFs need [OCR](#ocr), which the page does not do.
+
 ### Node.js
 
 ```bash

@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>anydoc: documents to Markdown</title>
+    <link rel="icon" href="data:," />
+    <style>
+      :root {
+        color-scheme: light dark;
+        --heat: #fa5d19;
+        --bg: #f9f9f9;
+        --surface: #fff;
+        --text: #262626;
+        --muted: #666;
+        --line: #e2e2e2;
+        --control: #8a8a8a;
+        --error: #c4281a;
+        --mono: ui-monospace, 'Cascadia Code', Menlo, Consolas, monospace;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0f0f0f;
+          --surface: #191919;
+          --text: #f2f2f2;
+          --muted: #a3a3a3;
+          --line: #303030;
+          --control: #757575;
+          --error: #ff7b6e;
+        }
+      }
+      * { box-sizing: border-box; }
+      [hidden] { display: none !important; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+        background: var(--bg);
+        color: var(--text);
+        font: 15px/1.5 system-ui, 'Segoe UI', sans-serif;
+      }
+      header { padding: 28px 32px 20px; }
+      h1 { margin: 0; font-size: 24px; font-weight: 600; letter-spacing: -0.02em; }
+      header p { margin: 2px 0 0; color: var(--muted); }
+      main {
+        flex: 1;
+        display: grid;
+        gap: 20px;
+        padding: 0 32px 32px;
+        min-height: 0;
+      }
+      #side { display: flex; flex-direction: column; gap: 16px; min-width: 0; min-height: 0; }
+
+      #drop {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        padding: 28px 20px;
+        text-align: center;
+        background: var(--surface);
+        border: 2px dashed var(--control);
+        border-radius: 12px;
+        cursor: pointer;
+        transition: border-color 0.15s, background-color 0.15s;
+      }
+      #drop:hover { border-color: var(--heat); }
+      #drop:focus-within { outline: 3px solid var(--heat); outline-offset: 3px; }
+      body.over #drop {
+        border: 2px solid var(--heat);
+        background: color-mix(in srgb, var(--heat) 10%, var(--surface));
+      }
+      #drop strong { font-size: 22px; font-weight: 600; letter-spacing: -0.01em; }
+      #drop small { font-size: 13px; color: var(--muted); max-width: 46ch; }
+      #file { position: absolute; width: 1px; height: 1px; opacity: 0; }
+
+      button, .browse {
+        font: inherit;
+        font-weight: 500;
+        padding: 7px 14px;
+        border: 1px solid var(--control);
+        border-radius: 8px;
+        background: var(--surface);
+        color: var(--text);
+        cursor: pointer;
+      }
+      button:hover { border-color: var(--text); }
+      button:focus-visible { outline: 3px solid var(--heat); outline-offset: 2px; }
+      .browse { margin: 10px 0; }
+      .primary, .browse { background: var(--text); color: var(--bg); border-color: var(--text); }
+
+      body.busy main { grid-template-columns: minmax(280px, 360px) minmax(0, 1fr); height: 0; min-height: 480px; }
+      body.busy #drop { flex: none; }
+      body.busy #drop strong { font-size: 17px; }
+
+      #files { list-style: none; margin: 0; padding: 0; overflow: auto; flex: 1; }
+      #files button {
+        display: block;
+        width: 100%;
+        text-align: left;
+        border-color: transparent;
+        background: none;
+        padding: 9px 12px;
+        margin-bottom: 2px;
+        outline-offset: -3px;
+      }
+      #files button:hover { background: var(--surface); }
+      #files button[aria-current='true'] { background: var(--surface); border-color: var(--control); }
+      #files span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      #files .state { font-size: 13px; font-weight: 400; color: var(--muted); }
+      #files .state.bad { color: var(--error); }
+
+      #result {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        min-height: 0;
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        overflow: hidden;
+      }
+      #bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        padding: 12px 12px 12px 20px;
+        border-bottom: 1px solid var(--line);
+      }
+      #bar h2 { flex: 1 1 160px; min-width: 0; margin: 0; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+      #output {
+        flex: 1;
+        margin: 0;
+        padding: 20px;
+        overflow: auto;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        font: 13px/1.65 var(--mono);
+      }
+      #output:focus-visible { outline: 3px solid var(--heat); outline-offset: -3px; }
+      #output.message { font: inherit; color: var(--muted); }
+      #output.bad { color: var(--error); }
+
+      @media (max-width: 760px) {
+        header { padding: 20px 16px 16px; }
+        main { padding: 0 16px 16px; }
+        body.busy main { grid-template-columns: minmax(0, 1fr); height: auto; }
+        #files { max-height: 220px; }
+        #output { max-height: 70vh; }
+      }
+      @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>anydoc</h1>
+      <p>Turn documents into Markdown. Files stay on this computer.</p>
+    </header>
+
+    <main>
+      <div id="side">
+        <label id="drop">
+          <strong>Drop documents here</strong>
+          <span class="browse">Choose files</span>
+          <small>Word, PowerPoint, Excel, PDF, OpenDocument, RTF, EPUB or CSV, up to 200 MB each</small>
+          <input
+            id="file"
+            type="file"
+            multiple
+            aria-label="Choose documents to convert"
+            accept=".doc,.docx,.docm,.ppt,.pps,.pot,.pptx,.pptm,.ppsx,.ppsm,.xls,.xlsx,.xlsm,.xlsb,.odt,.ods,.odp,.rtf,.epub,.csv,.pdf"
+          />
+        </label>
+        <ul id="files" aria-label="Files" hidden></ul>
+        <button id="all" hidden></button>
+      </div>
+
+      <section id="result" aria-label="Converted Markdown" hidden>
+        <div id="bar">
+          <h2 id="name"></h2>
+          <button id="copy">Copy</button>
+          <button id="download" class="primary">Download .md</button>
+        </div>
+        <pre id="output" tabindex="0"></pre>
+      </section>
+    </main>
+    <div id="status" role="status" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)"></div>
+
+    <script>
+      const $ = (id) => document.getElementById(id);
+      const MAX_BYTES = 200 * 1024 * 1024;
+      const PREVIEW_CHARS = 300_000;
+      const items = [];
+
+      // The server stops once no tab holds this connection open.
+      (function holdTab() {
+        const socket = new WebSocket(`ws://${location.host}/tab`);
+        socket.addEventListener('close', () => setTimeout(holdTab, 1000));
+      })();
+
+      let selected = null;
+      let queue = Promise.resolve();
+
+      function addFiles(files) {
+        const added = [...files].map((file) => {
+          const button = document.createElement('button');
+          const name = document.createElement('span');
+          const state = document.createElement('span');
+          name.textContent = name.title = file.name;
+          state.className = 'state';
+          state.textContent = 'Waiting';
+          button.append(name, state);
+          const row = document.createElement('li');
+          row.append(button);
+          $('files').append(row);
+          const item = { file, name: file.name, outName: markdownName(file.name), button, state };
+          button.addEventListener('click', () => select(item));
+          items.push(item);
+          return item;
+        });
+        if (!added.length) return;
+        document.body.classList.add('busy');
+        $('files').hidden = $('result').hidden = false;
+        select(added[0]);
+        // One at a time, so a large batch does not hold every file in memory.
+        for (const item of added) queue = queue.then(() => convert(item));
+      }
+
+      async function convert(item) {
+        item.state.textContent = 'Converting…';
+        try {
+          if (item.file.size > MAX_BYTES) throw new Error('Files can be at most 200 MB.');
+          let body;
+          try {
+            body = await item.file.arrayBuffer();
+          } catch {
+            throw new Error('This could not be read. Folders are not supported; drop the files inside instead.');
+          }
+          let response;
+          try {
+            response = await fetch(`/convert?name=${encodeURIComponent(item.name)}`, { method: 'POST', body });
+          } catch {
+            throw new Error('The converter is not running. Start it again, then drop the file again.');
+          }
+          const reply = await response.json();
+          if (!response.ok) throw new Error(reply.error);
+          item.markdown = reply.markdown;
+          item.state.textContent = `${reply.format.toUpperCase()}, converted in ${reply.ms} ms`;
+          $('status').textContent = `${item.name} converted`;
+        } catch (error) {
+          item.error = error.message;
+          item.state.textContent = 'Not converted';
+          item.state.classList.add('bad');
+          $('status').textContent = `${item.name}: ${error.message}`;
+        }
+        item.file = null;
+        const done = converted();
+        $('all').hidden = done.length < 2;
+        $('all').textContent = `Download all ${done.length} files`;
+        if (item === selected) render();
+      }
+
+      const converted = () => items.filter((item) => item.markdown !== undefined);
+
+      function select(item) {
+        selected?.button.removeAttribute('aria-current');
+        selected = item;
+        item.button.setAttribute('aria-current', 'true');
+        render();
+      }
+
+      function render() {
+        const { name, markdown, error } = selected;
+        const ready = markdown !== undefined;
+        $('name').textContent = name;
+        $('copy').hidden = $('download').hidden = !ready;
+        $('output').className = error ? 'message bad' : markdown ? '' : 'message';
+        let text = error ?? markdown ?? 'Converting…';
+        if (ready && !markdown) text = 'This document has no text, so the Markdown file is empty.';
+        if (ready && markdown.length > PREVIEW_CHARS) {
+          text = `${markdown.slice(0, PREVIEW_CHARS)}\n\n[Preview ends here. Copy and Download include the full document.]`;
+        }
+        $('output').textContent = text;
+        $('output').scrollTop = 0;
+      }
+
+      function download(item) {
+        const url = URL.createObjectURL(new Blob([item.markdown], { type: 'text/markdown' }));
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = item.outName;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      }
+
+      // report.docx and report.pdf must not both download as report.md.
+      function markdownName(name) {
+        const taken = new Set(items.map((item) => item.outName.toLowerCase()));
+        const free = (candidate) => !taken.has(candidate.toLowerCase());
+        const short = `${name.replace(/\.[^.]*$/, '') || 'document'}.md`;
+        if (free(short)) return short;
+        if (free(`${name}.md`)) return `${name}.md`;
+        let n = 2;
+        while (!free(`${name} (${n}).md`)) n++;
+        return `${name} (${n}).md`;
+      }
+
+      $('download').addEventListener('click', () => download(selected));
+
+      $('all').addEventListener('click', async () => {
+        for (const item of converted()) {
+          download(item);
+          // Browsers drop downloads that start in the same instant.
+          await new Promise((resolve) => setTimeout(resolve, 200));
+        }
+      });
+
+      $('copy').addEventListener('click', async () => {
+        let label = 'Copied';
+        try {
+          await navigator.clipboard.writeText(selected.markdown);
+        } catch {
+          label = 'Copy failed';
+        }
+        $('copy').textContent = $('status').textContent = label;
+        setTimeout(() => ($('copy').textContent = 'Copy'), 1500);
+      });
+
+      $('file').addEventListener('change', (event) => {
+        addFiles(event.target.files);
+        event.target.value = ''; // so the same file can be chosen again
+      });
+
+      // The whole window accepts drops, so a near miss does not open the file.
+      window.addEventListener('dragover', (event) => {
+        event.preventDefault();
+        document.body.classList.add('over');
+      });
+      window.addEventListener('dragleave', (event) => {
+        if (!event.relatedTarget) document.body.classList.remove('over');
+      });
+      window.addEventListener('drop', (event) => {
+        event.preventDefault();
+        document.body.classList.remove('over');
+        addFiles(event.dataTransfer.files);
+      });
+    </script>
+  </body>
+</html>
